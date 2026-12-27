@@ -1,0 +1,91 @@
+name: Publish MVC Homepage to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish MVC app
+        run: dotnet publish DotnetcoreMvcToGithub.csproj -c Release -o ./publish
+
+      - name: Render homepage from MVC app
+        run: |
+          mkdir -p pages
+          cp -r publish/wwwroot/. pages/
+          touch pages/.nojekyll
+          ASPNETCORE_ENVIRONMENT=Production ASPNETCORE_URLS=http://127.0.0.1:5080 dotnet publish/DotnetcoreMvcToGithub.dll &
+          APP_PID=$!
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5080/ -o pages/index.html; then
+              break
+            fi
+            sleep 1
+          done
+          kill $APP_PID || true
+          test -s pages/index.html
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          page = Path("pages/index.html")
+          html = page.read_text(encoding="utf-8")
+
+          # GitHub Pages project sites live under /<repo>/, so root-relative assets must be relative.
+          html = re.sub(r'(href|src)="/(?!/)', r'\1="./', html)
+
+          # GitHub Pages serves static files only; keep the displayed time live in the browser.
+          live_clock = """<script>
+          (function () {
+            function pad(n) { return String(n).padStart(2, '0'); }
+            function tick() {
+              var d = new Date();
+              var s = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+                      ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+              var el = document.getElementById('current-time');
+              if (el) { el.textContent = s; }
+            }
+            tick();
+            setInterval(tick, 1000);
+          })();
+          </script>
+          </body>"""
+          html = html.replace("</body>", live_clock, 1)
+          page.write_text(html, encoding="utf-8")
+          PY
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

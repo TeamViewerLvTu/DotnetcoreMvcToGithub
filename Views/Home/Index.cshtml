@@ -1,0 +1,9 @@
+﻿@{
+    ViewData["Title"] = "Home Page";
+    string currentTime = ViewData["CurrentTime"]?.ToString() ?? string.Empty;
+}
+
+<div class="text-center">
+    <h1 class="display-4">当前时间</h1>
+    <p id="current-time" class="lead">@currentTime</p>
+</div>
