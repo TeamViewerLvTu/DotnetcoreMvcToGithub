@@ -53,6 +53,8 @@ jobs:
 
           # GitHub Pages project sites live under /<repo>/, so root-relative assets must be relative.
           html = re.sub(r'(href|src)="/(?!/)', r'\1="./', html)
+          # MVC controller routes have no static counterpart on Pages; point them to the homepage.
+          html = re.sub(r'href="\./Home/(?:Index|Privacy)"', 'href="./"', html)
 
           # GitHub Pages serves static files only; keep the displayed time live in the browser.
           live_clock = """<script>
